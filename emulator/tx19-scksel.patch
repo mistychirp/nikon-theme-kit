@@ -1,0 +1,21 @@
+diff --git a/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java b/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
+--- a/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
++++ b/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
+@@ -1032,6 +1032,8 @@
+                 return ((TxClockGenerator) platform.getClockGenerator()).getOsccr();
+             case REGISTER_PLLSEL:
+                 return ((TxClockGenerator)platform.getClockGenerator()).getPllsel();
++            case REGISTER_SCKSEL:
++                return ((TxClockGenerator)platform.getClockGenerator()).getCksel();
+             // Interrupt Controller
+             case REGISTER_ILEV:
+                 return ((TxInterruptController)platform.getInterruptController()).getIlev();
+@@ -1794,6 +1796,8 @@
+                 ((TxClockGenerator)platform.getClockGenerator()).setRstflg(value); break;
+             case REGISTER_PLLSEL:
+                 ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
++            case REGISTER_SCKSEL:
++                ((TxClockGenerator)platform.getClockGenerator()).setCksel(value); break;
+             // Interrupt Controller
+             case REGISTER_ILEV:
+                 ((TxInterruptController)platform.getInterruptController()).setIlev(value); break;
