@@ -1,0 +1,58 @@
+diff --git a/Java/Emulator/src/main/com/nikonhacker/emu/TxEmulator.java b/Java/Emulator/src/main/com/nikonhacker/emu/TxEmulator.java
+--- a/Java/Emulator/src/main/com/nikonhacker/emu/TxEmulator.java
++++ b/Java/Emulator/src/main/com/nikonhacker/emu/TxEmulator.java
+@@ -57,7 +57,11 @@
+      * @throws EmulationException
+      */
+     @Override
+-    public BreakCondition onClockTick() throws EmulationException {
++    public BreakCondition onClockTick() throws EmulationException {
++        // A stale scheduled tick must not execute instructions in backup sleep.
++        if (((TxCPUState) platform.cpuState).getPowerMode() == TxCPUState.PowerMode.BACKUP_SLEEP) {
++            return null;
++        }
+         // TODO skip clock ticks if previous instruction required several cycles
+ 
+         try {
+@@ -80,7 +84,18 @@
+             logIfRequested(logger);
+ 
+             // ACTUAL INSTRUCTION EXECUTION
+-            statement.getInstruction().getSimulationCode().simulate(statement, context);
++            statement.getInstruction().getSimulationCode().simulate(statement, context);
++
++            // WAIT with RP=0 sets the core HALT state. The SoC's STBYCR
++            // selects the actual standby mode. Implement Backup SLEEP only
++            // for now; wake/reset and other standby modes are separate work.
++            TxCPUState cpu = (TxCPUState) platform.cpuState;
++            TxClockGenerator clock = (TxClockGenerator) platform.getClockGenerator();
++            if (cpu.getPowerMode() == TxCPUState.PowerMode.HALT
++                    && clock.getStbycrStby() == 0b110) {
++                cpu.setPowerMode(TxCPUState.PowerMode.BACKUP_SLEEP);
++                platform.getMasterClock().requestResheduling();
++            }
+ 
+             // Notify CPU cycle listeners
+             int cycleListenerNumber = 0;
+diff --git a/Java/Emulator/src/main/com/nikonhacker/emu/peripherials/clock/tx/TxClockGenerator.java b/Java/Emulator/src/main/com/nikonhacker/emu/peripherials/clock/tx/TxClockGenerator.java
+--- a/Java/Emulator/src/main/com/nikonhacker/emu/peripherials/clock/tx/TxClockGenerator.java
++++ b/Java/Emulator/src/main/com/nikonhacker/emu/peripherials/clock/tx/TxClockGenerator.java
+@@ -321,9 +321,15 @@
+         return fscOutHz;
+     }
+ 
+-    public int getfCpuHz() {
+-        return fCpuHz;
+-    }
++    public int getfCpuHz() {
++        // Backup SLEEP retains fs for the always-on peripherals, not the CPU.
++        if (platform != null
++                && ((TxCPUState)platform.getCpuState()).getPowerMode()
++                    == TxCPUState.PowerMode.BACKUP_SLEEP) {
++            return 0;
++        }
++        return fCpuHz;
++    }
+ 
+     @Override
+     public String toString() {
