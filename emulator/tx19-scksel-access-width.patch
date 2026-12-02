@@ -1,0 +1,59 @@
+diff --git a/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java b/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
+--- a/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
++++ b/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
+@@ -547,8 +547,14 @@
+             case REGISTER_SDBYCR + 3:
+                 return (byte)(((TxClockGenerator)platform.getClockGenerator()).getStbycr()
+                         >>> ((REGISTER_SDBYCR + 3 - addr) * 8));
++            case REGISTER_SCKSEL:
++            case REGISTER_SCKSEL + 1:
++            case REGISTER_SCKSEL + 2:
++                return 0;
++            case REGISTER_SCKSEL + 3:
++                return (byte)((TxClockGenerator)platform.getClockGenerator()).getCksel();
+             case REGISTER_PLLSEL + 3:
+                 return (byte)((TxClockGenerator)platform.getClockGenerator()).getPllsel();
+             case REGISTER_NMIFLG + 3:
+                 return (byte)((TxInterruptController)platform.getInterruptController()).readAndClearNmiFlag();
+             case REGISTER_RSTFLG + 3:
+@@ -766,8 +772,12 @@
+             case REGISTER_SDBYCR + 2:
+                 return (((TxClockGenerator)platform.getClockGenerator()).getStbycr()
+                         >>> ((REGISTER_SDBYCR + 2 - addr) * 8)) & 0xFFFF;
++            case REGISTER_SCKSEL:
++                return 0;
++            case REGISTER_SCKSEL + 2:
++                return ((TxClockGenerator)platform.getClockGenerator()).getCksel();
+             case REGISTER_PLLSEL + 2:
+                 return ((TxClockGenerator)platform.getClockGenerator()).getPllsel() & 0xFFFF;
+             case REGISTER_NMIFLG + 2:
+                 return ((TxInterruptController)platform.getInterruptController()).readAndClearNmiFlag() & 0xFFFF;
+             case REGISTER_RSTFLG + 2:
+@@ -1384,8 +1394,14 @@
+                         (value & 0xFF) << shift, 0xFF << shift);
+                 break;
+             }
++            case REGISTER_SCKSEL:
++            case REGISTER_SCKSEL + 1:
++            case REGISTER_SCKSEL + 2:
++                break; // Reserved bytes
++            case REGISTER_SCKSEL + 3:
++                ((TxClockGenerator)platform.getClockGenerator()).setCksel(value & 0xFF); break;
+             case REGISTER_PLLSEL + 3:
+                 ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
+             case REGISTER_NMIFLG + 3:
+                 ((TxInterruptController)platform.getInterruptController()).setNmiFlg(value); break;
+             case REGISTER_RSTFLG + 3:
+@@ -1552,8 +1568,12 @@
+                         (value & 0xFFFF) << shift, 0xFFFF << shift);
+                 break;
+             }
++            case REGISTER_SCKSEL:
++                break; // Reserved high halfword
++            case REGISTER_SCKSEL + 2:
++                ((TxClockGenerator)platform.getClockGenerator()).setCksel(value & 0xFFFF); break;
+             case REGISTER_PLLSEL + 2:
+                 ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
+             case REGISTER_NMIFLG + 2:
+                 ((TxInterruptController)platform.getInterruptController()).setNmiFlg(value); break;
+             case REGISTER_RSTFLG + 2:
