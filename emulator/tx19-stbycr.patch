@@ -1,0 +1,143 @@
+diff --git a/Java/Emulator/src/main/com/nikonhacker/emu/peripherials/clock/tx/TxClockGenerator.java b/Java/Emulator/src/main/com/nikonhacker/emu/peripherials/clock/tx/TxClockGenerator.java
+--- a/Java/Emulator/src/main/com/nikonhacker/emu/peripherials/clock/tx/TxClockGenerator.java
++++ b/Java/Emulator/src/main/com/nikonhacker/emu/peripherials/clock/tx/TxClockGenerator.java
+@@ -173,31 +173,15 @@
+         return stbycr & 0b00000011_00000011_00000111;
+     }
+ 
+-    public void setStbycr(int stbycr) {
+-        this.stbycr = stbycr;
+-
+-        adjustCpuStandbyMode();
+-
+-        computeFrequencies();
+-    }
+-
+-    private void adjustCpuStandbyMode() {
+-        switch (getStbycrStby()) {
+-            case 0b001:
+-                ((TxCPUState)platform.getCpuState()).setPowerMode(TxCPUState.PowerMode.STOP);
+-            case 0b010:
+-                ((TxCPUState)platform.getCpuState()).setPowerMode(TxCPUState.PowerMode.SLEEP);
+-            case 0b011:
+-                ((TxCPUState)platform.getCpuState()).setPowerMode(TxCPUState.PowerMode.IDLE);
+-            case 0b101:
+-                ((TxCPUState)platform.getCpuState()).setPowerMode(TxCPUState.PowerMode.BACKUP_STOP);
+-            case 0b110:
+-                ((TxCPUState)platform.getCpuState()).setPowerMode(TxCPUState.PowerMode.BACKUP_SLEEP);
+-            default:
+-                throw new RuntimeException("Unrecognized standby mode in register STBYCR : 0b" + Format.asBinary(stbycr & 0b00000111, 8));
+-        }
+-    }
+-
++    public void setStbycr(int stbycr) {
++        // STBYCR selects the mode; the WAIT instruction enters it.
++        this.stbycr = stbycr & 0x00030307;
++    }
++
++    public void setStbycrMasked(int value, int mask) {
++        setStbycr((stbycr & ~mask) | (value & mask));
++    }
++
+     public int getStbycrStby() {
+         return stbycr & 0b111;
+     }
+diff --git a/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java b/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
+--- a/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
++++ b/Java/Emulator/src/main/com/nikonhacker/emu/memory/listener/tx/TxIoListener.java
+@@ -541,8 +541,14 @@
+                 return ((TxClockGenerator)platform.getClockGenerator()).getOsccr1();
+             case REGISTER_OSCCR + 3:
+                 return ((TxClockGenerator)platform.getClockGenerator()).getOsccr0();
+-            case REGISTER_PLLSEL + 3:
+-                return (byte)((TxClockGenerator)platform.getClockGenerator()).getPllsel();
++            case REGISTER_SDBYCR:
++            case REGISTER_SDBYCR + 1:
++            case REGISTER_SDBYCR + 2:
++            case REGISTER_SDBYCR + 3:
++                return (byte)(((TxClockGenerator)platform.getClockGenerator()).getStbycr()
++                        >>> ((REGISTER_SDBYCR + 3 - addr) * 8));
++            case REGISTER_PLLSEL + 3:
++                return (byte)((TxClockGenerator)platform.getClockGenerator()).getPllsel();
+             case REGISTER_NMIFLG + 3:
+                 return (byte)((TxInterruptController)platform.getInterruptController()).readAndClearNmiFlag();
+             case REGISTER_RSTFLG + 3:
+@@ -756,8 +762,12 @@
+                 stop("The OSCCR register can not be accessed by 16-bit for now");
+             case REGISTER_OSCCR + 2:
+                 stop("The OSCCR register can not be accessed by 16-bit for now");
+-            case REGISTER_PLLSEL + 2:
+-                return ((TxClockGenerator)platform.getClockGenerator()).getPllsel() & 0xFFFF;
++            case REGISTER_SDBYCR:
++            case REGISTER_SDBYCR + 2:
++                return (((TxClockGenerator)platform.getClockGenerator()).getStbycr()
++                        >>> ((REGISTER_SDBYCR + 2 - addr) * 8)) & 0xFFFF;
++            case REGISTER_PLLSEL + 2:
++                return ((TxClockGenerator)platform.getClockGenerator()).getPllsel() & 0xFFFF;
+             case REGISTER_NMIFLG + 2:
+                 return ((TxInterruptController)platform.getInterruptController()).readAndClearNmiFlag() & 0xFFFF;
+             case REGISTER_RSTFLG + 2:
+@@ -1030,8 +1040,10 @@
+                 return ((TxClockGenerator) platform.getClockGenerator()).getSyscr();
+             case REGISTER_OSCCR:
+                 return ((TxClockGenerator) platform.getClockGenerator()).getOsccr();
+-            case REGISTER_PLLSEL:
+-                return ((TxClockGenerator)platform.getClockGenerator()).getPllsel();
++            case REGISTER_SDBYCR:
++                return ((TxClockGenerator)platform.getClockGenerator()).getStbycr();
++            case REGISTER_PLLSEL:
++                return ((TxClockGenerator)platform.getClockGenerator()).getPllsel();
+             case REGISTER_SCKSEL:
+                 return ((TxClockGenerator)platform.getClockGenerator()).getCksel();
+             // Interrupt Controller
+@@ -1363,8 +1375,17 @@
+                 ((TxClockGenerator)platform.getClockGenerator()).setOsccr1(value); break;
+             case REGISTER_OSCCR + 3:
+                 ((TxClockGenerator)platform.getClockGenerator()).setOsccr0(value); break;
+-            case REGISTER_PLLSEL + 3:
+-                ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
++            case REGISTER_SDBYCR:
++            case REGISTER_SDBYCR + 1:
++            case REGISTER_SDBYCR + 2:
++            case REGISTER_SDBYCR + 3: {
++                int shift = (REGISTER_SDBYCR + 3 - addr) * 8;
++                ((TxClockGenerator)platform.getClockGenerator()).setStbycrMasked(
++                        (value & 0xFF) << shift, 0xFF << shift);
++                break;
++            }
++            case REGISTER_PLLSEL + 3:
++                ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
+             case REGISTER_NMIFLG + 3:
+                 ((TxInterruptController)platform.getInterruptController()).setNmiFlg(value); break;
+             case REGISTER_RSTFLG + 3:
+@@ -1524,8 +1545,15 @@
+             case REGISTER_OSCCR:
+             case REGISTER_OSCCR + 2:
+                 stop("The OSCCR register can not be accessed by 16-bit for now");
+-            case REGISTER_PLLSEL + 2:
+-                ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
++            case REGISTER_SDBYCR:
++            case REGISTER_SDBYCR + 2: {
++                int shift = (REGISTER_SDBYCR + 2 - addr) * 8;
++                ((TxClockGenerator)platform.getClockGenerator()).setStbycrMasked(
++                        (value & 0xFFFF) << shift, 0xFFFF << shift);
++                break;
++            }
++            case REGISTER_PLLSEL + 2:
++                ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
+             case REGISTER_NMIFLG + 2:
+                 ((TxInterruptController)platform.getInterruptController()).setNmiFlg(value); break;
+             case REGISTER_RSTFLG + 2:
+@@ -1794,8 +1822,10 @@
+                 ((TxInterruptController)platform.getInterruptController()).setNmiFlg(value); break;
+             case REGISTER_RSTFLG:
+                 ((TxClockGenerator)platform.getClockGenerator()).setRstflg(value); break;
+-            case REGISTER_PLLSEL:
+-                ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
++            case REGISTER_SDBYCR:
++                ((TxClockGenerator)platform.getClockGenerator()).setStbycr(value); break;
++            case REGISTER_PLLSEL:
++                ((TxClockGenerator)platform.getClockGenerator()).setPllsel(value); break;
+             case REGISTER_SCKSEL:
+                 ((TxClockGenerator)platform.getClockGenerator()).setCksel(value); break;
+             // Interrupt Controller
